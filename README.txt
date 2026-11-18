@@ -4,13 +4,8 @@ The application stores persistent simulations in PostgreSQL. The domain World is
 loaded into memory while a simulation runs; after every completed simulation
 year the complete state is committed to PostgreSQL in a single transaction.
 
-See docs/postgresql.md for database setup, build instructions, command-line
-options, persistence guarantees, and integration-test configuration.
 
-Quick start (Docker Compose):
-  cp .env.example .env
-  # Change FTREE_POSTGRES_PASSWORD in .env.
-  docker compose up -d postgres
+Quick start:
   export FTREE_DATABASE_URL='postgresql://ftree:YOUR_PASSWORD@localhost:5432/ftree'
   cmake -S . -B build -DBUILD_TESTING=ON
   cmake --build build --parallel
