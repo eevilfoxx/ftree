@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iostream>
 #include <unordered_set>
+#include <set>
 #include <utility>
 
 namespace ftree::visualization {
@@ -53,14 +54,14 @@ void Scene::calculateTreeLayout() {
 
     const auto layout = presentation::calculateTreeLayout(
         people_,
-        families_
+        families_,
+        20.0f,  // Расстояние между узлами по горизонтали
+        80.0f   // Расстояние между поколениями
     );
 
     personPositions_.reserve(layout.size());
 
     for (const auto& node : layout) {
-        // TreeLayout возвращает координаты левого верхнего угла
-        // прямоугольника узла. В Scene храним центр узла.
         personPositions_.emplace(
             node.id,
             sf::Vector2f(
@@ -101,17 +102,33 @@ void Scene::draw(
 }
 
 void Scene::drawFamilyConnections(sf::RenderWindow& window) {
-    // Брачные связи.
+    using CoupleKey = std::pair<
+        presentation::PersonId,
+        presentation::PersonId
+    >;
+
+    // Не допускаем повторного рисования брачных связей.
+    std::set<CoupleKey> processedCouples;
+
     for (const auto& family : families_) {
-        if (family.motherId == 0 || family.fatherId == 0) {
+        const auto mother = family.motherId;
+        const auto father = family.fatherId;
+
+        if (mother == 0 || father == 0 || mother == father) {
             continue;
         }
 
-        const auto motherIt = personPositions_.find(family.motherId);
-        const auto fatherIt = personPositions_.find(family.fatherId);
+        const auto motherIt = personPositions_.find(mother);
+        const auto fatherIt = personPositions_.find(father);
 
         if (motherIt == personPositions_.end() ||
             fatherIt == personPositions_.end()) {
+            continue;
+        }
+
+        const CoupleKey key = std::minmax(mother, father);
+
+        if (!processedCouples.insert(key).second) {
             continue;
         }
 
@@ -122,9 +139,7 @@ void Scene::drawFamilyConnections(sf::RenderWindow& window) {
         );
     }
 
-    // Родительско-детские связи.
-    // Источник происхождения — motherId и fatherId самого человека.
-    // Поэтому каждая связь рисуется только один раз.
+    // Каждому ребёнку соответствует только одна линия.
     for (const auto& person : people_) {
         const auto childIt = personPositions_.find(person.id);
 
@@ -132,33 +147,43 @@ void Scene::drawFamilyConnections(sf::RenderWindow& window) {
             continue;
         }
 
-        const sf::Vector2f& childPosition = childIt->second;
+        const auto motherIt = personPositions_.find(person.motherId);
+        const auto fatherIt = personPositions_.find(person.fatherId);
 
-        for (presentation::PersonId parentId : {
-                 person.motherId,
-                 person.fatherId
-             }) {
-            if (parentId == 0 || parentId == person.id) {
-                continue;
-            }
+        const bool hasMother =
+            person.motherId != 0 &&
+            person.motherId != person.id &&
+            motherIt != personPositions_.end();
 
-            const auto parentIt = personPositions_.find(parentId);
+        const bool hasFather =
+            person.fatherId != 0 &&
+            person.fatherId != person.id &&
+            fatherIt != personPositions_.end();
 
-            if (parentIt == personPositions_.end()) {
-                continue;
-            }
+        if (!hasMother && !hasFather) {
+            continue;
+        }
 
-            drawParentChildConnection(
-                parentIt->second,
-                childPosition,
-                window
+        sf::Vector2f connectionStart;
+
+        if (hasMother && hasFather) {
+            connectionStart = sf::Vector2f(
+                (motherIt->second.x + fatherIt->second.x) / 2.0f,
+                (motherIt->second.y + fatherIt->second.y) / 2.0f
             );
         }
-    }
+        else if (hasMother) {
+            connectionStart = motherIt->second;
+        }
+        else {
+            connectionStart = fatherIt->second;
+        }
 
-    // Связи между братьями и сёстрами.
-    for (const auto& family : families_) {
-        drawSiblingConnections(family, window);
+        drawParentChildConnection(
+            connectionStart,
+            childIt->second,
+            window
+        );
     }
 }
 
@@ -167,34 +192,17 @@ void Scene::drawMarriageConnection(
     const sf::Vector2f& pos2,
     sf::RenderWindow& window
 ) const {
-    const sf::Color color(150, 150, 150, 200);
+    sf::VertexArray line(sf::Lines, 2);
 
-    if (std::abs(pos1.x - pos2.x) > 100.0f) {
-        sf::VertexArray curve(sf::LineStrip, 3);
+    line[0].position = pos1;
+    line[1].position = pos2;
 
-        curve[0].position = pos1;
-        curve[1].position = sf::Vector2f(
-            (pos1.x + pos2.x) / 2.0f,
-            (pos1.y + pos2.y) / 2.0f - 20.0f
-        );
-        curve[2].position = pos2;
+    const sf::Color color(220, 65, 65, 230);
 
-        for (std::size_t i = 0; i < curve.getVertexCount(); ++i) {
-            curve[i].color = color;
-        }
+    line[0].color = color;
+    line[1].color = color;
 
-        window.draw(curve);
-    } else {
-        sf::VertexArray line(sf::LineStrip, 2);
-
-        line[0].position = pos1;
-        line[1].position = pos2;
-
-        line[0].color = color;
-        line[1].color = color;
-
-        window.draw(line);
-    }
+    window.draw(line);
 }
 
 void Scene::drawParentChildConnection(
@@ -207,87 +215,12 @@ void Scene::drawParentChildConnection(
     line[0].position = parentPos;
     line[1].position = childPos;
 
-    const sf::Color color(100, 100, 100, 150);
+    const sf::Color color(130, 130, 130, 190);
 
     line[0].color = color;
     line[1].color = color;
 
     window.draw(line);
-}
-
-void Scene::drawSiblingConnections(
-    const presentation::FamilyDisplay& family,
-    sf::RenderWindow& window
-) const {
-    if (family.childrenIds.size() < 2) {
-        return;
-    }
-
-    std::vector<sf::Vector2f> childrenPositions;
-    childrenPositions.reserve(family.childrenIds.size());
-
-    std::unordered_set<presentation::PersonId> processedIds;
-
-    for (presentation::PersonId childId : family.childrenIds) {
-        if (childId == 0 || !processedIds.insert(childId).second) {
-            continue;
-        }
-
-        const auto positionIt = personPositions_.find(childId);
-
-        if (positionIt == personPositions_.end()) {
-            continue;
-        }
-
-        childrenPositions.push_back(positionIt->second);
-    }
-
-    if (childrenPositions.size() < 2) {
-        return;
-    }
-
-    std::sort(
-        childrenPositions.begin(),
-        childrenPositions.end(),
-        [](const sf::Vector2f& a, const sf::Vector2f& b) {
-            return a.x < b.x;
-        }
-    );
-
-    const float minX = childrenPositions.front().x;
-    const float maxX = childrenPositions.back().x;
-
-    float averageY = 0.0f;
-
-    for (const auto& position : childrenPositions) {
-        averageY += position.y;
-    }
-
-    averageY /= static_cast<float>(childrenPositions.size());
-
-    const sf::Color color(200, 200, 100, 100);
-
-    sf::VertexArray siblingLine(sf::Lines, 2);
-
-    siblingLine[0].position = sf::Vector2f(minX, averageY);
-    siblingLine[1].position = sf::Vector2f(maxX, averageY);
-
-    siblingLine[0].color = color;
-    siblingLine[1].color = color;
-
-    window.draw(siblingLine);
-
-    for (const auto& position : childrenPositions) {
-        sf::VertexArray connection(sf::Lines, 2);
-
-        connection[0].position = sf::Vector2f(position.x, averageY);
-        connection[1].position = position;
-
-        connection[0].color = color;
-        connection[1].color = color;
-
-        window.draw(connection);
-    }
 }
 
 void Scene::drawPerson(

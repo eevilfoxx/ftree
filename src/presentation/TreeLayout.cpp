@@ -1,66 +1,41 @@
+
 #include "presentation/TreeLayout.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <tuple>
+#include <set>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 namespace ftree::presentation {
 namespace {
 
-constexpr float NODE_WIDTH = 150.0f;
-constexpr float NODE_HEIGHT = 30.0f;
+constexpr float NODE_WIDTH = 60.0f;
+constexpr float NODE_HEIGHT = 40.0f;
 
-class DisjointSet {
-public:
-    void add(PersonId id) {
-        parent_.emplace(id, id);
-    }
-
-    PersonId find(PersonId id) {
-        auto it = parent_.find(id);
-
-        if (it == parent_.end()) {
-            return 0;
-        }
-
-        if (it->second != id) {
-            it->second = find(it->second);
-        }
-
-        return it->second;
-    }
-
-    void unite(PersonId a, PersonId b) {
-        PersonId rootA = find(a);
-        PersonId rootB = find(b);
-
-        if (rootA == 0 || rootB == 0 || rootA == rootB) {
-            return;
-        }
-
-        if (rootA < rootB) {
-            parent_[rootB] = rootA;
-        } else {
-            parent_[rootA] = rootB;
-        }
-    }
-
-private:
-    std::unordered_map<PersonId, PersonId> parent_;
-};
-
-struct Component {
+struct FamilyUnit {
     std::vector<PersonId> members;
-    double parentPosition = 0.0;
-    bool hasParentPosition = false;
-    PersonId parentA = 0;
-    PersonId parentB = 0;
-    PersonId minId = 0;
+    std::vector<int> children;
+
+    int generation = 0;
+
+    float width = 0.0f;
+    float x = 0.0f;
+
+    int state = 0;
 };
+
+using CoupleKey = std::pair<PersonId, PersonId>;
+
+CoupleKey makeCoupleKey(PersonId a, PersonId b)
+{
+    if (a > b) {
+        std::swap(a, b);
+    }
+
+    return {a, b};
+}
 
 } // namespace
 
@@ -77,8 +52,11 @@ std::vector<LayoutNode> calculateTreeLayout(
         return {};
     }
 
+    if (people.empty()) {
+        return {};
+    }
+
     std::unordered_map<PersonId, const PersonDisplay*> peopleById;
-    peopleById.reserve(people.size());
 
     for (const auto& person : people) {
         if (person.id != 0) {
@@ -90,24 +68,10 @@ std::vector<LayoutNode> calculateTreeLayout(
         return {};
     }
 
-    std::map<int, std::vector<PersonId>> generations;
-
-    for (const auto& [id, person] : peopleById) {
-        generations[std::max(0, person->generationLevel)].push_back(id);
-    }
-
-    for (auto& [generation, ids] : generations) {
-        (void)generation;
-        std::sort(ids.begin(), ids.end());
-    }
-
-    // Объединяем партнёров в группы.
-    DisjointSet disjointSet;
-
-    for (const auto& [id, person] : peopleById) {
-        (void)person;
-        disjointSet.add(id);
-    }
+    // Создаём семейные блоки.
+    std::vector<FamilyUnit> units;
+    std::unordered_map<PersonId, int> personToUnit;
+    std::map<CoupleKey, int> coupleToUnit;
 
     for (const auto& family : families) {
         const PersonId mother = family.motherId;
@@ -117,128 +81,356 @@ std::vector<LayoutNode> calculateTreeLayout(
             continue;
         }
 
-        const auto motherIt = peopleById.find(mother);
-        const auto fatherIt = peopleById.find(father);
-
-        if (motherIt == peopleById.end() ||
-            fatherIt == peopleById.end()) {
+        if (!peopleById.count(mother) ||
+            !peopleById.count(father)) {
             continue;
         }
 
-        const int motherGeneration =
-            std::max(0, motherIt->second->generationLevel);
+        const CoupleKey key = makeCoupleKey(mother, father);
 
-        const int fatherGeneration =
-            std::max(0, fatherIt->second->generationLevel);
+        if (coupleToUnit.count(key)) {
+            continue;
+        }
 
-        if (motherGeneration == fatherGeneration) {
-            disjointSet.unite(mother, father);
+        const int index = static_cast<int>(units.size());
+
+        FamilyUnit unit;
+        unit.members = {mother, father};
+
+        unit.generation = std::max(
+            0,
+            std::min(
+                peopleById.at(mother)->generationLevel,
+                peopleById.at(father)->generationLevel
+            )
+        );
+
+        units.push_back(std::move(unit));
+
+        coupleToUnit.emplace(key, index);
+
+        personToUnit.emplace(mother, index);
+        personToUnit.emplace(father, index);
+    }
+
+    // Люди без активной семьи становятся отдельными блоками.
+    for (const auto& person : people) {
+        if (person.id == 0 ||
+            personToUnit.count(person.id)) {
+            continue;
+        }
+
+        const int index = static_cast<int>(units.size());
+
+        FamilyUnit unit;
+        unit.members.push_back(person.id);
+        unit.generation = std::max(0, person.generationLevel);
+
+        units.push_back(std::move(unit));
+        personToUnit.emplace(person.id, index);
+    }
+
+    // Строим связи между родительскими и дочерними блоками.
+    std::vector<bool> hasParent(units.size(), false);
+
+    auto addChild = [&](int parentIndex, int childIndex) {
+        if (parentIndex == childIndex ||
+            parentIndex < 0 ||
+            childIndex < 0) {
+            return;
+        }
+
+        auto& children = units[parentIndex].children;
+
+        if (std::find(
+                children.begin(),
+                children.end(),
+                childIndex
+            ) == children.end()) {
+            children.push_back(childIndex);
+            hasParent[childIndex] = true;
+        }
+    };
+
+    // Основной источник связей — данные семей.
+    for (const auto& family : families) {
+        const auto parentIt = coupleToUnit.find(
+            makeCoupleKey(family.motherId, family.fatherId)
+        );
+
+        if (parentIt == coupleToUnit.end()) {
+            continue;
+        }
+
+        const int parentIndex = parentIt->second;
+
+        for (PersonId childId : family.childrenIds) {
+            const auto childIt = personToUnit.find(childId);
+
+            if (childIt == personToUnit.end()) {
+                continue;
+            }
+
+            addChild(parentIndex, childIt->second);
         }
     }
 
-    // Горизонтальные координаты уже размещённых поколений.
-    std::unordered_map<PersonId, float> xPositions;
+    // Дополняем связи по биологическим родителям.
+    for (const auto& person : people) {
+        const auto childIt = personToUnit.find(person.id);
+
+        if (childIt == personToUnit.end()) {
+            continue;
+        }
+
+        const int childIndex = childIt->second;
+
+        if (hasParent[childIndex]) {
+            continue;
+        }
+
+        const auto motherIt = personToUnit.find(person.motherId);
+        const auto fatherIt = personToUnit.find(person.fatherId);
+
+        int parentIndex = -1;
+
+        if (motherIt != personToUnit.end() &&
+            fatherIt != personToUnit.end() &&
+            motherIt->second == fatherIt->second) {
+            parentIndex = motherIt->second;
+        }
+        else if (motherIt != personToUnit.end()) {
+            parentIndex = motherIt->second;
+        }
+        else if (fatherIt != personToUnit.end()) {
+            parentIndex = fatherIt->second;
+        }
+
+        if (parentIndex >= 0) {
+            addChild(parentIndex, childIndex);
+        }
+    }
+
+    // Стабильный порядок детей.
+    for (auto& unit : units) {
+        std::sort(
+            unit.children.begin(),
+            unit.children.end()
+        );
+
+        unit.children.erase(
+            std::unique(
+                unit.children.begin(),
+                unit.children.end()
+            ),
+            unit.children.end()
+        );
+    }
+
+    const float nodeStep = NODE_WIDTH + horizontalSpacing;
+    const float childSpacing = horizontalSpacing;
+
+    // Расчёт ширины поддеревьев снизу вверх.
+    auto calculateWidth = [&](auto&& self, int index) -> float {
+        auto& unit = units[index];
+
+        if (unit.state == 2) {
+            return unit.width;
+        }
+
+        if (unit.state == 1) {
+            return nodeStep;
+        }
+
+        unit.state = 1;
+
+        const float ownWidth =
+            static_cast<float>(unit.members.size()) * nodeStep
+            - horizontalSpacing;
+
+        float childrenWidth = 0.0f;
+        int validChildren = 0;
+
+        for (int childIndex : unit.children) {
+            if (units[childIndex].state == 1) {
+                continue;
+            }
+
+            childrenWidth += self(self, childIndex);
+            ++validChildren;
+        }
+
+        if (validChildren > 1) {
+            childrenWidth +=
+                static_cast<float>(validChildren - 1) * childSpacing;
+        }
+
+        unit.width = std::max(ownWidth, childrenWidth);
+        unit.state = 2;
+
+        return unit.width;
+    };
+
+    for (int i = 0; i < static_cast<int>(units.size()); ++i) {
+        calculateWidth(calculateWidth, i);
+    }
+
+    // Корневые блоки — те, у которых нет родителей.
+    std::vector<int> roots;
+
+    for (int i = 0; i < static_cast<int>(units.size()); ++i) {
+        if (!hasParent[i]) {
+            roots.push_back(i);
+        }
+    }
+
+    // Стабильный порядок корней.
+    std::sort(roots.begin(), roots.end());
 
     std::vector<LayoutNode> result;
     result.reserve(peopleById.size());
 
-    for (const auto& [generation, ids] : generations) {
-        std::map<PersonId, Component> components;
+    std::vector<bool> placed(units.size(), false);
 
-        for (PersonId id : ids) {
-            components[disjointSet.find(id)].members.push_back(id);
+    // Динамический расчёт вертикальных координат поколений.
+    std::map<int, float> generationY;
+    std::map<int, float> generationHeights;
+
+    for (const auto& [id, person] : peopleById) {
+        (void)id;
+
+        const int generation = std::max(0, person->generationLevel);
+        generationHeights[generation] = NODE_HEIGHT;
+    }
+
+    float currentY = 0.0f;
+
+    for (auto it = generationHeights.begin();
+        it != generationHeights.end();
+        ++it) {
+
+        const int generation = it->first;
+        const float height = it->second;
+
+        generationY[generation] = currentY;
+
+        float extraSpacing = 0.0f;
+
+        for (const auto& unit : units) {
+            if (unit.generation != generation) {
+                continue;
+            }
+
+            if (unit.children.size() > 2) {
+                const float requiredSpacing =
+                    static_cast<float>(unit.children.size() - 2) * 15.0f;
+
+                extraSpacing = std::max(
+                    extraSpacing,
+                    requiredSpacing
+                );
+            }
         }
 
-        std::vector<Component> orderedComponents;
-        orderedComponents.reserve(components.size());
+        currentY += height + verticalSpacing + extraSpacing;
+    }
 
-        for (auto& [root, component] : components) {
-            (void)root;
+    // Размещение дерева сверху вниз.
+    auto placeUnit = [&](auto&& self, int index, float left) -> void {
+        if (placed[index]) {
+            return;
+        }
 
-            std::sort(
-                component.members.begin(),
-                component.members.end()
+        placed[index] = true;
+
+        auto& unit = units[index];
+
+        const float ownWidth =
+            static_cast<float>(unit.members.size()) * nodeStep
+            - horizontalSpacing;
+
+        const float memberOffset = (unit.width - ownWidth) / 2.0f;
+
+        const float memberStart = left + memberOffset;
+
+        // Размещаем людей текущего семейного блока.
+        for (std::size_t i = 0; i < unit.members.size(); ++i) {
+            const PersonId id = unit.members[i];
+
+            const auto personIt = peopleById.find(id);
+
+            if (personIt == peopleById.end()) {
+                continue;
+            }
+
+            const int generation = std::max(
+                0,
+                personIt->second->generationLevel
             );
 
-            component.minId = component.members.front();
+            const auto yIt = generationY.find(generation);
 
-            double parentPositionSum = 0.0;
-            int knownParents = 0;
-
-            for (PersonId id : component.members) {
-                const auto* person = peopleById.at(id);
-
-                PersonId mother = person->motherId;
-                PersonId father = person->fatherId;
-
-                if (mother > 0 && father > 0 && father < mother) {
-                    std::swap(mother, father);
-                }
-
-                if (component.parentA == 0 &&
-                    component.parentB == 0) {
-                    component.parentA = mother;
-                    component.parentB = father;
-                }
-
-                for (PersonId parentId : {mother, father}) {
-                    const auto parentIt = xPositions.find(parentId);
-
-                    if (parentId != 0 && parentIt != xPositions.end()) {
-                        parentPositionSum += parentIt->second;
-                        ++knownParents;
-                    }
-                }
+            if (yIt == generationY.end()) {
+                continue;
             }
 
-            if (knownParents > 0) {
-                component.parentPosition =
-                    parentPositionSum / knownParents;
-                component.hasParentPosition = true;
-            }
+            LayoutNode node;
 
-            orderedComponents.push_back(std::move(component));
+            node.id = id;
+            node.x = memberStart + static_cast<float>(i) * nodeStep;
+            node.y = yIt->second;
+            node.width = NODE_WIDTH;
+            node.height = NODE_HEIGHT;
+
+            result.push_back(node);
         }
 
-        std::sort(
-            orderedComponents.begin(),
-            orderedComponents.end(),
-            [](const Component& a, const Component& b) {
-                if (a.hasParentPosition != b.hasParentPosition) {
-                    return a.hasParentPosition > b.hasParentPosition;
-                }
+        // Рассчитываем ширину дочерних ветвей.
+        float childrenWidth = 0.0f;
+        int validChildren = 0;
 
-                if (a.hasParentPosition &&
-                    a.parentPosition != b.parentPosition) {
-                    return a.parentPosition < b.parentPosition;
-                }
-
-                return std::tie(a.parentA, a.parentB, a.minId) <
-                       std::tie(b.parentA, b.parentB, b.minId);
-            }
-        );
-
-        float x = 0.0f;
-        const float nodeStep = NODE_WIDTH + horizontalSpacing;
-
-        for (const auto& component : orderedComponents) {
-            for (PersonId id : component.members) {
-                LayoutNode node;
-
-                node.id = id;
-                node.x = x;
-                node.y = static_cast<float>(generation) *
-                         (NODE_HEIGHT + verticalSpacing);
-                node.width = NODE_WIDTH;
-                node.height = NODE_HEIGHT;
-
-                xPositions[id] = x;
-                result.push_back(node);
-
-                x += nodeStep;
+        for (int childIndex : unit.children) {
+            if (placed[childIndex]) {
+                continue;
             }
 
-            x += horizontalSpacing;
+            childrenWidth += units[childIndex].width;
+            ++validChildren;
+        }
+
+        if (validChildren == 0) {
+            return;
+        }
+
+        childrenWidth +=
+            static_cast<float>(validChildren - 1) * childSpacing;
+
+        // Центрируем дочерние ветви относительно родителей.
+        float childX = left + (unit.width - childrenWidth) / 2.0f;
+
+        for (int childIndex : unit.children) {
+            if (placed[childIndex]) {
+                continue;
+            }
+
+            self(self, childIndex, childX);
+
+            childX += units[childIndex].width + childSpacing;
+        }
+    };
+    // Размещаем независимые деревья.
+    float rootX = 0.0f;
+
+    for (int rootIndex : roots) {
+        placeUnit(placeUnit, rootIndex, rootX);
+        rootX += units[rootIndex].width + horizontalSpacing * 2.0f;
+    }
+
+    // Обрабатываем оставшиеся блоки, например при циклических связях.
+    for (int i = 0; i < static_cast<int>(units.size()); ++i) {
+        if (!placed[i]) {
+            placeUnit(placeUnit, i, rootX);
+            rootX += units[i].width + horizontalSpacing * 2.0f;
         }
     }
 

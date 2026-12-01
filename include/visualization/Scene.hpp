@@ -83,11 +83,6 @@ private:
         sf::RenderWindow& window
     ) const;
 
-    void drawSiblingConnections(
-        const presentation::FamilyDisplay& family,
-        sf::RenderWindow& window
-    ) const;
-
     void drawPerson(
         const presentation::PersonDisplay& person,
         const sf::Vector2f& position,
