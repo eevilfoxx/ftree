@@ -56,9 +56,35 @@ std::vector<LayoutNode> calculateTreeLayout(
         return {};
     }
 
+    std::vector<PersonDisplay> sortedPeople = people;
+    std::vector<FamilyDisplay> sortedFamilies = families;
+
+    std::sort(
+        sortedPeople.begin(),
+        sortedPeople.end(),
+        [](const PersonDisplay& a, const PersonDisplay& b) {
+            return a.id < b.id;
+        }
+    );
+
+    std::sort(
+        sortedFamilies.begin(),
+        sortedFamilies.end(),
+        [](const FamilyDisplay& a, const FamilyDisplay& b) {
+            const auto keyA = makeCoupleKey(a.motherId, a.fatherId);
+            const auto keyB = makeCoupleKey(b.motherId, b.fatherId);
+
+            if (keyA != keyB) {
+                return keyA < keyB;
+            }
+
+            return a.id < b.id;
+        }
+    );
+
     std::unordered_map<PersonId, const PersonDisplay*> peopleById;
 
-    for (const auto& person : people) {
+    for (const auto& person : sortedPeople) {
         if (person.id != 0) {
             peopleById.emplace(person.id, &person);
         }
@@ -72,7 +98,7 @@ std::vector<LayoutNode> calculateTreeLayout(
     std::unordered_map<PersonId, int> personToUnit;
     std::map<CoupleKey, int> coupleToUnit;
 
-    for (const auto& family : families) {
+    for (const auto& family : sortedFamilies) {
         const PersonId mother = family.motherId;
         const PersonId father = family.fatherId;
 
@@ -112,7 +138,7 @@ std::vector<LayoutNode> calculateTreeLayout(
         personToUnit.emplace(father, index);
     }
 
-    for (const auto& person : people) {
+    for (const auto& person : sortedPeople) {
         if (person.id == 0 ||
             personToUnit.count(person.id)) {
             continue;
@@ -149,7 +175,7 @@ std::vector<LayoutNode> calculateTreeLayout(
         }
     };
 
-    for (const auto& family : families) {
+    for (const auto& family : sortedFamilies) {
         const auto parentIt = coupleToUnit.find(
             makeCoupleKey(family.motherId, family.fatherId)
         );
@@ -171,7 +197,7 @@ std::vector<LayoutNode> calculateTreeLayout(
         }
     }
 
-    for (const auto& person : people) {
+    for (const auto& person : sortedPeople) {
         const auto childIt = personToUnit.find(person.id);
 
         if (childIt == personToUnit.end()) {
