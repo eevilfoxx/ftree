@@ -15,11 +15,10 @@ namespace ftree::core {
 using domain::PersonId;
 using domain::FamilyId;
 
-// Type-safe event data structures
 struct PersonBornData {
     PersonId personId;
     std::string personName;
-    PersonId parentId;  // Optional
+    PersonId parentId;
     std::string familyName;
 };
 
@@ -40,7 +39,6 @@ struct MarriageData {
     PersonId femaleId;
     std::string maleName;
     std::string femaleName;
-    // Marriage date could be added later
 };
 
 struct PregnancyData {
@@ -77,7 +75,6 @@ struct FamilyDissolvedData {
     std::string fatherName;
 };
 
-// Event type enum
 enum class EventType {
     PersonBorn,
     PersonDied,
@@ -89,37 +86,28 @@ enum class EventType {
     FamilyDissolved
 };
 
-// Event class with typed data
 class Event {
 public:
     Event(EventType type) : type_(type) {}
     
     EventType getType() const { return type_; }
     
-    // Get data by type-specific struct
-    // In a full implementation would use variant or overloaded getters
-    
 private:
     EventType type_;
 };
 
-// Event handler type
 using EventHandler = std::function<void(const Event&)>;
 
 class EventDispatcher {
 public:
-    // Subscribe handler for event type
-    // Returns id for unsubscription
+
     int subscribe(EventType type, EventHandler handler);
-    
-    // Unsubscribe handler
+
     void unsubscribe(EventType type, int handlerId);
     
-    // Publish event
     void publish(const Event& event);
     
 private:
-    // Map from event type to list of (handlerId, handler)
     using HandlerList = std::vector<std::pair<int, EventHandler>>;
     std::unordered_map<EventType, HandlerList> handlers_;
     int nextHandlerId_ = 1;

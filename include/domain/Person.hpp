@@ -10,7 +10,6 @@ using FamilyId = uint32_t;
 
 enum class Gender : uint8_t { Male, Female };
 
-// Data structure for person (used in World)
 struct PersonData {
     PersonId id = 0;
     std::string name;
@@ -25,21 +24,13 @@ struct PersonData {
 
 class Person {
 public:
-    // Default constructor
     Person() : id_(0), name_(""), gender_(Gender::Male), age_(0), alive_(true), pregnant_(false),
                motherId_(0), fatherId_(0), familyId_(0) {}
 
-    // Constructor with old interface: Person(int uuid, Gender gender, int age)
-    Person(int uuid, Gender gender, int age)
-        : id_(uuid), name_(""), gender_(gender), age_(age), alive_(true), pregnant_(false),
-        motherId_(0), fatherId_(0), familyId_(0) {}
-
-    // Constructor with new interface: Person(PersonId id, const std::string& name, Gender gender, int age = 0)
     Person(PersonId id, const std::string& name, Gender gender, int age = 0)
         : id_(id), name_(name), gender_(gender), age_(age), alive_(true), pregnant_(false),
         motherId_(0), fatherId_(0), familyId_(0) {}
 
-    // Full constructor
     Person(PersonId id, const std::string& name, Gender gender, int age,
            bool alive, bool pregnant,
            PersonId motherId = 0, PersonId fatherId = 0,
@@ -49,7 +40,6 @@ public:
           pregnant_(alive && gender == Gender::Female && pregnant),
           motherId_(motherId), fatherId_(fatherId), familyId_(familyId) {}
 
-    // State transitions. Random decisions belong to simulation systems.
     void incrementAge() {
         if (alive_) {
             ++age_;
@@ -67,13 +57,11 @@ public:
         }
     }
 
-    // Eligibility only; probability and random sampling belong to PregnancySystem.
     bool canConceive() const {
         return alive_ && gender_ == Gender::Female && !pregnant_
             && age_ >= 18 && age_ <= 45;
     }
 
-    // New features
     PersonId getId() const { return id_; }
     const std::string& getName() const { return name_; }
     Gender getGender() const { return gender_; }

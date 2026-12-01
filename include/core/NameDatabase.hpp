@@ -19,16 +19,13 @@ class NameDatabase {
 public:
     NameDatabase();
     
-    // Load names from files
     void loadMaleNames(const std::string& filename);
     void loadFemaleNames(const std::string& filename);
     void loadSurnames(const std::string& filename);
     
-    // Get random name by gender
     std::string getRandomName(bool isMale, Random& random) const;
     std::string getRandomSurname(Random& random) const;
     
-    // Check if already loaded
     bool areNamesLoaded() const;
     bool areSurnamesLoaded() const;
 

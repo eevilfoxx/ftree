@@ -13,8 +13,6 @@
 namespace ftree::presentation {
 namespace {
 
-// Converts domain data into presentation data.
-// The function does not modify the domain model.
 PersonDisplay makePersonDisplay(
     const domain::PersonData& person
 ) {
@@ -41,14 +39,6 @@ PersonDisplay makePersonDisplay(
     return result;
 }
 
-// Calculates generation levels from parent-child relationships.
-//
-// A person without known parents belongs to generation 0.
-// If one or both parents are known, the person's generation is
-// one greater than the highest known parent generation.
-//
-// The state map prevents infinite recursion if malformed data
-// contains cyclic parent references.
 std::unordered_map<domain::PersonId, int> calculateGenerationLevels(
     const domain::World& world
 ) {
@@ -60,9 +50,6 @@ std::unordered_map<domain::PersonId, int> calculateGenerationLevels(
     generations.reserve(people.size());
     states.reserve(people.size());
 
-    // 0 = not visited
-    // 1 = currently calculating
-    // 2 = calculated
     std::function<int(domain::PersonId)> calculateGeneration;
 
     calculateGeneration = [&](domain::PersonId personId) -> int {
@@ -80,8 +67,6 @@ std::unordered_map<domain::PersonId, int> calculateGenerationLevels(
             }
 
             if (stateIt->second == 1) {
-                // A cycle was encountered.
-                // Treat this reference as a root to stop recursion.
                 return 0;
             }
         }

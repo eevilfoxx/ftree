@@ -10,8 +10,6 @@ namespace ftree::core {
 NameDatabase::NameDatabase() {}
 
 void NameDatabase::loadMaleNames(const std::string& filename) {
-    // Check if same file was loaded before (by content hash)
-    // For simplicity, just check if file exists and append new names
     std::ifstream file(filename);
     if (!file.is_open()) {
         std::cerr << "Warning: Could not open male names file: " << filename << std::endl;
@@ -21,7 +19,6 @@ void NameDatabase::loadMaleNames(const std::string& filename) {
     std::string line;
     while (std::getline(file, line)) {
         if (!line.empty()) {
-            // Avoid duplicates
             if (std::find(maleNames_.begin(), maleNames_.end(), line) == maleNames_.end()) {
                 maleNames_.push_back(line);
             }

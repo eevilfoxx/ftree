@@ -17,9 +17,6 @@ struct LayoutNode {
     float height = 30.0f;
 };
 
-// Рассчитывает расположение всех людей генеалогического дерева.
-// Координаты вычисляются на основании generationLevel
-// и родственных связей.
 std::vector<LayoutNode> calculateTreeLayout(
     const std::vector<PersonDisplay>& people,
     const std::vector<FamilyDisplay>& families,

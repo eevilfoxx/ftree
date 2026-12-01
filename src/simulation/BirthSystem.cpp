@@ -84,8 +84,7 @@ domain::PersonId BirthSystem::giveBirth(
     auto& child = world.getPersonRef(childId);
     child.motherId = motherId;
     child.fatherId = fatherId;
-    // familyId represents the person's current partner family, not their
-    // family of origin. Parent-child membership lives in FamilyData::childrenIds.
+
     child.familyId = 0;
 
     if (familyId != 0) {

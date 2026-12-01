@@ -21,27 +21,11 @@ endfunction()
 # The simulation and domain library has no SFML dependency. It is always
 # available, including on headless machines and CI runners without graphics.
 set(FTREE_CORE_SOURCES
-    src/core/RandomEngine.cpp
     src/core/Random.cpp
     src/core/SimulationClock.cpp
     src/core/NameDatabase.cpp
     src/core/SimulationConfig.cpp
-    # src/core/Config.cpp
-    src/core/EventDispatcher.cpp
     src/core/Event.cpp
-
-    # src/entities/Person.cpp
-    # src/entities/Family.cpp
-
-    # src/managers/FamilyManager.cpp
-    # src/managers/PopulationManager.cpp
-    # src/managers/NameManager.cpp
-
-    # src/services/AgingService.cpp
-    # src/services/BirthService.cpp
-    # src/services/DeathService.cpp
-    # src/services/MarriageService.cpp
-    # src/services/PregnancyService.cpp
 
     src/simulation/AgingSystem.cpp
     src/simulation/DeathSystem.cpp
@@ -50,7 +34,6 @@ set(FTREE_CORE_SOURCES
     src/simulation/BirthSystem.cpp
     src/simulation/StatisticsSystem.cpp
 
-    # src/utils/StatisticsService.cpp
     src/presentation/WorldPresentation.cpp
     src/presentation/TreeLayout.cpp
 

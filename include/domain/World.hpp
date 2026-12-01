@@ -21,7 +21,6 @@ class World {
 public:
     World() = default;
 
-    // Create operations
     PersonId createPerson(const std::string& name, Gender gender, int age = 0) {
         const PersonId newId = allocatePersonId();
         PersonData data;
@@ -65,7 +64,6 @@ public:
         return newId;
     }
 
-    // Search by ID
     std::optional<PersonData> getPerson(PersonId id) const {
         auto it = people_.find(id);
         if (it == people_.end()) return std::nullopt;
@@ -78,17 +76,14 @@ public:
         return it->second;
     }
 
-    // Reference access (for tests/internals)
     PersonData& getPersonRef(PersonId id) { return people_.at(id); }
     const PersonData& getPersonRef(PersonId id) const { return people_.at(id); }
     FamilyData& getFamilyRef(FamilyId id) { return families_.at(id); }
     const FamilyData& getFamilyRef(FamilyId id) const { return families_.at(id); }
 
-    // Collection access
     const std::unordered_map<PersonId, PersonData>& getAllPeople() const { return people_; }
     const std::unordered_map<FamilyId, FamilyData>& getAllFamilies() const { return families_; }
 
-    // Living people
     std::vector<PersonId> getLivingPeople() const {
         std::vector<PersonId> living;
         for (const auto& [id, data] : people_) {
@@ -97,14 +92,11 @@ public:
         return living;
     }
 
-    // Existence check
     bool personExists(PersonId id) const { return people_.find(id) != people_.end(); }
     bool familyExists(FamilyId id) const { return families_.find(id) != families_.end(); }
 
-    // Get all people including dead (for genealogy)
     const std::unordered_map<PersonId, PersonData>& getAllPeopleIncludingDead() const { return people_; }
 
-    // Family members - compute directly from FamilyData
     std::vector<PersonId> getFamilyMembers(FamilyId familyId) const {
         if (!familyExists(familyId)) return {};
         auto& data = families_.at(familyId);
@@ -250,7 +242,6 @@ public:
         return restored;
     }
 
-    // Delete/archive operations
     void killPerson(PersonId id) {
         if (!personExists(id)) return;
         people_[id].alive = false;
@@ -303,6 +294,6 @@ private:
     FamilyId nextFamilyId_ = 1;
     std::unordered_map<PersonId, PersonData> people_;
     std::unordered_map<FamilyId, FamilyData> families_;
-};  // closes class World
+};
 
-}  // closes namespace ftree::domain
+}  //namespace ftree::domain

@@ -13,8 +13,6 @@ SFMLVisualizer::SFMLVisualizer(unsigned int width, unsigned int height)
 {
     window_.setFramerateLimit(VisualizationConfig::FRAMERATE_LIMIT);
 
-    // Prefer the bundled font. The second path is kept as a fallback
-    // for installations that use the original project assets.
     if (!scene_.loadFont("assets/font.otf")) {
         scene_.loadFont("assets/arial.ttf");
     }

@@ -20,7 +20,6 @@ void Scene::setData(
 
     calculateTreeLayout();
 
-    // Не оставляем выбор и наведение на уже отсутствующих людей.
     const auto personExists = [this](int id) {
         if (id < 0) {
             return false;
@@ -42,11 +41,6 @@ void Scene::setData(
     if (!personExists(hoveredPersonId_)) {
         hoveredPersonId_ = -1;
     }
-}
-
-void Scene::update() {
-    // Scene не изменяет предметную модель.
-    // Данные и расположение обновляются через setData().
 }
 
 void Scene::calculateTreeLayout() {
@@ -107,7 +101,6 @@ void Scene::drawFamilyConnections(sf::RenderWindow& window) {
         presentation::PersonId
     >;
 
-    // Не допускаем повторного рисования брачных связей.
     std::set<CoupleKey> processedCouples;
 
     for (const auto& family : families_) {
@@ -252,7 +245,6 @@ void Scene::drawPerson(
         return;
     }
 
-    // Символ пола.
     sf::Text symbol;
 
     symbol.setFont(font_);
@@ -272,7 +264,6 @@ void Scene::drawPerson(
 
     window.draw(symbol);
 
-    // Информация о человеке.
     std::string info = person.name +
         "\n" + std::to_string(person.age) + " yrs";
 

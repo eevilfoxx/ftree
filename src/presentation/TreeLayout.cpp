@@ -68,7 +68,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         return {};
     }
 
-    // Создаём семейные блоки.
     std::vector<FamilyUnit> units;
     std::unordered_map<PersonId, int> personToUnit;
     std::map<CoupleKey, int> coupleToUnit;
@@ -113,7 +112,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         personToUnit.emplace(father, index);
     }
 
-    // Люди без активной семьи становятся отдельными блоками.
     for (const auto& person : people) {
         if (person.id == 0 ||
             personToUnit.count(person.id)) {
@@ -130,7 +128,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         personToUnit.emplace(person.id, index);
     }
 
-    // Строим связи между родительскими и дочерними блоками.
     std::vector<bool> hasParent(units.size(), false);
 
     auto addChild = [&](int parentIndex, int childIndex) {
@@ -152,7 +149,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         }
     };
 
-    // Основной источник связей — данные семей.
     for (const auto& family : families) {
         const auto parentIt = coupleToUnit.find(
             makeCoupleKey(family.motherId, family.fatherId)
@@ -175,7 +171,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         }
     }
 
-    // Дополняем связи по биологическим родителям.
     for (const auto& person : people) {
         const auto childIt = personToUnit.find(person.id);
 
@@ -211,7 +206,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         }
     }
 
-    // Стабильный порядок детей.
     for (auto& unit : units) {
         std::sort(
             unit.children.begin(),
@@ -230,7 +224,6 @@ std::vector<LayoutNode> calculateTreeLayout(
     const float nodeStep = NODE_WIDTH + horizontalSpacing;
     const float childSpacing = horizontalSpacing;
 
-    // Расчёт ширины поддеревьев снизу вверх.
     auto calculateWidth = [&](auto&& self, int index) -> float {
         auto& unit = units[index];
 
@@ -275,7 +268,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         calculateWidth(calculateWidth, i);
     }
 
-    // Корневые блоки — те, у которых нет родителей.
     std::vector<int> roots;
 
     for (int i = 0; i < static_cast<int>(units.size()); ++i) {
@@ -284,7 +276,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         }
     }
 
-    // Стабильный порядок корней.
     std::sort(roots.begin(), roots.end());
 
     std::vector<LayoutNode> result;
@@ -292,7 +283,6 @@ std::vector<LayoutNode> calculateTreeLayout(
 
     std::vector<bool> placed(units.size(), false);
 
-    // Динамический расчёт вертикальных координат поколений.
     std::map<int, float> generationY;
     std::map<int, float> generationHeights;
 
@@ -335,7 +325,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         currentY += height + verticalSpacing + extraSpacing;
     }
 
-    // Размещение дерева сверху вниз.
     auto placeUnit = [&](auto&& self, int index, float left) -> void {
         if (placed[index]) {
             return;
@@ -353,7 +342,6 @@ std::vector<LayoutNode> calculateTreeLayout(
 
         const float memberStart = left + memberOffset;
 
-        // Размещаем людей текущего семейного блока.
         for (std::size_t i = 0; i < unit.members.size(); ++i) {
             const PersonId id = unit.members[i];
 
@@ -385,7 +373,6 @@ std::vector<LayoutNode> calculateTreeLayout(
             result.push_back(node);
         }
 
-        // Рассчитываем ширину дочерних ветвей.
         float childrenWidth = 0.0f;
         int validChildren = 0;
 
@@ -405,7 +392,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         childrenWidth +=
             static_cast<float>(validChildren - 1) * childSpacing;
 
-        // Центрируем дочерние ветви относительно родителей.
         float childX = left + (unit.width - childrenWidth) / 2.0f;
 
         for (int childIndex : unit.children) {
@@ -418,7 +404,7 @@ std::vector<LayoutNode> calculateTreeLayout(
             childX += units[childIndex].width + childSpacing;
         }
     };
-    // Размещаем независимые деревья.
+
     float rootX = 0.0f;
 
     for (int rootIndex : roots) {
@@ -426,7 +412,6 @@ std::vector<LayoutNode> calculateTreeLayout(
         rootX += units[rootIndex].width + horizontalSpacing * 2.0f;
     }
 
-    // Обрабатываем оставшиеся блоки, например при циклических связях.
     for (int i = 0; i < static_cast<int>(units.size()); ++i) {
         if (!placed[i]) {
             placeUnit(placeUnit, i, rootX);

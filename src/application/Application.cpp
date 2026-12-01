@@ -234,8 +234,6 @@ int Application::runVisual()
 
         const double deltaTime = std::min(elapsed, MAX_FRAME_TIME);
 
-        // Preserve the existing semantics: auto-advance continues even
-        // while paused; otherwise a paused simulation waits for a step command.
         if (!isPaused_ || isAutoAdvance_) {
             accumulator += deltaTime * speed_;
         }
